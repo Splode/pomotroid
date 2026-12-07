@@ -207,10 +207,31 @@ pub(crate) fn appindicator_available() -> bool {
 /// made visible again without allocating a second OS icon.  A new icon is only
 /// built on the very first call.
 pub fn create_tray(app: &AppHandle, state: &Arc<TrayState>) {
+    let (round_type, paused, progress, remaining_secs) =
+        if let Some(timer) = app.try_state::<TimerController>() {
+            let snap = timer.get_snapshot();
+            let progress = if snap.total_secs > 0 {
+                snap.elapsed_secs as f32 / snap.total_secs as f32
+            } else {
+                0.0
+            };
+            let remaining = snap.total_secs.saturating_sub(snap.elapsed_secs);
+            (snap.round_type, snap.is_paused, progress, remaining)
+        } else {
+            ("work".to_string(), false, 0.0, 25 * 60)
+        };
+    let tooltip = format_tooltip(remaining_secs, paused);
+
     // Re-show existing icon if present — avoids duplicate OS tray entries.
     {
         let guard = state.icon.lock().unwrap();
         if let Some(existing) = guard.as_ref() {
+            let colors = state.colors.lock().unwrap().clone();
+            let countdown = *state.countdown_mode.lock().unwrap();
+            let mins = remaining_minutes(remaining_secs);
+            let bytes = render_tray_icon_rgba(&colors, paused, progress, &round_type, countdown, mins);
+            let _ = existing.set_icon(Some(Image::new_owned(bytes, SIZE, SIZE)));
+            let _ = existing.set_tooltip(Some(&tooltip));
             let _ = existing.set_visible(true);
             log::info!("[tray] shown (reused existing icon)");
             return;
@@ -259,18 +280,19 @@ pub fn create_tray(app: &AppHandle, state: &Arc<TrayState>) {
         Err(e) => { log::warn!("[tray] menu error: {e}"); return; }
     };
 
-    // Render the initial idle icon using the current state (respects countdown mode
-    // and theme colors already set before create_tray is called).
+    // Render the initial icon using the current timer state, countdown mode,
+    // and theme colors already set before create_tray is called.
     let image = {
         let colors = state.colors.lock().unwrap().clone();
         let countdown = *state.countdown_mode.lock().unwrap();
-        let bytes = render_tray_icon_rgba(&colors, false, 0.0, "work", countdown);
+        let mins = remaining_minutes(remaining_secs);
+        let bytes = render_tray_icon_rgba(&colors, paused, progress, &round_type, countdown, mins);
         Image::new_owned(bytes, SIZE, SIZE)
     };
 
     let tray = TrayIconBuilder::new()
         .icon(image)
-        .tooltip("Pomotroid")
+        .tooltip(&tooltip)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray_icon, event| {
@@ -365,21 +387,45 @@ pub fn destroy_tray(state: &Arc<TrayState>) {
 // Icon update (called from the timer event listener)
 // ---------------------------------------------------------------------------
 
-/// Re-render and push a new RGBA icon to the tray.
+/// Remaining whole minutes to display in the tray icon (ceiling so 0:01..0:59 shows 1, 0:00 shows 0).
+pub fn remaining_minutes(remaining_secs: u32) -> u32 {
+    remaining_secs.div_ceil(60)
+}
+
+fn format_tooltip(remaining_secs: u32, paused: bool) -> String {
+    let mins = remaining_secs / 60;
+    let secs = remaining_secs % 60;
+    if paused {
+        format!("Pomotroid — {mins:02}:{secs:02} (Paused)")
+    } else {
+        format!("Pomotroid — {mins:02}:{secs:02}")
+    }
+}
+
+/// Re-render and push a new RGBA icon and tooltip to the tray.
 ///
 /// - `round_type`: "work" | "short-break" | "long-break"
 /// - `paused`: show pause bars over the progress arc
 /// - `progress`: 0.0 (empty) to 1.0 (full, i.e. elapsed/total)
-pub fn update_icon(state: &Arc<TrayState>, round_type: &str, paused: bool, progress: f32) {
+/// - `remaining_secs`: remaining seconds in the current round
+pub fn update_icon(
+    state: &Arc<TrayState>,
+    round_type: &str,
+    paused: bool,
+    progress: f32,
+    remaining_secs: u32,
+) {
     let guard = state.icon.lock().unwrap();
     let Some(tray) = guard.as_ref() else { return };
 
     let colors = state.colors.lock().unwrap().clone();
     let countdown = *state.countdown_mode.lock().unwrap();
-    let bytes = render_tray_icon_rgba(&colors, paused, progress, round_type, countdown);
+    let mins = remaining_minutes(remaining_secs);
+    let bytes = render_tray_icon_rgba(&colors, paused, progress, round_type, countdown, mins);
 
     let image = Image::new_owned(bytes, SIZE, SIZE);
     let _ = tray.set_icon(Some(image));
+    let _ = tray.set_tooltip(Some(&format_tooltip(remaining_secs, paused)));
 }
 
 // ---------------------------------------------------------------------------
@@ -423,7 +469,7 @@ fn rgba_color(c: [u8; 4]) -> Color {
     Color::from_rgba8(c[0], c[1], c[2], c[3])
 }
 
-/// Render a 64×64 RGBA tray icon as a **ring** with a progress arc.
+/// Render a 64×64 RGBA tray icon as a **ring** with a progress arc and remaining minutes.
 ///
 /// Using a ring (stroke-only circle) on a transparent background means the
 /// icon reads as a clear circle regardless of panel colour or scale factor,
@@ -434,6 +480,7 @@ pub fn render_tray_icon_rgba(
     progress: f32,
     round_type: &str,
     countdown: bool,
+    minutes: u32,
 ) -> Vec<u8> {
     let mut pixmap = Pixmap::new(SIZE, SIZE).expect("pixmap alloc");
 
@@ -457,7 +504,7 @@ pub fn render_tray_icon_rgba(
     };
     pixmap.stroke_path(&ring, &paint, &stroke, Transform::identity(), None);
 
-    // Round-type color: used for both the progress arc and the pause bars.
+    // Round-type color: used for progress arc, pause bars, and inner minute digits.
     let round_color = match round_type {
         "short-break" => rgba_color(colors.short_round),
         "long-break"  => rgba_color(colors.long_round),
@@ -494,9 +541,167 @@ pub fn render_tray_icon_rgba(
                 );
             }
         }
+    } else {
+        draw_minutes(&mut pixmap, minutes.min(99), round_color);
     }
 
     pixmap.take()
+}
+
+#[derive(Clone, Copy)]
+struct DigitBox {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    stroke_w: f32,
+}
+
+/// Draw `minutes` (0..=99) centered inside the tray ring using crisp rounded strokes.
+fn draw_minutes(pixmap: &mut Pixmap, minutes: u32, color: Color) {
+    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    paint.set_color(color);
+
+    if minutes < 10 {
+        let w = 13.0;
+        let h = 22.0;
+        let box_rect = DigitBox {
+            x: CENTER - w / 2.0,
+            y: CENTER - h / 2.0,
+            w,
+            h,
+            stroke_w: 4.6,
+        };
+        draw_digit(pixmap, minutes as u8, box_rect, &paint);
+    } else {
+        let d1 = (minutes / 10) as u8;
+        let d2 = (minutes % 10) as u8;
+        let w = 11.0;
+        let h = 20.0;
+        let stroke_w = 4.2;
+        let edge_gap = 3.0;
+        let half_gap = (stroke_w + edge_gap) / 2.0;
+        let oy = CENTER - h / 2.0;
+        draw_digit(
+            pixmap,
+            d1,
+            DigitBox { x: CENTER - w - half_gap, y: oy, w, h, stroke_w },
+            &paint,
+        );
+        draw_digit(
+            pixmap,
+            d2,
+            DigitBox { x: CENTER + half_gap, y: oy, w, h, stroke_w },
+            &paint,
+        );
+    }
+}
+
+/// Stroke a single digit `0..=9` inside the centerline box `b`.
+fn draw_digit(pixmap: &mut Pixmap, digit: u8, b: DigitBox, paint: &Paint) {
+    let px = |nx: f32| b.x + nx * b.w;
+    let py = |ny: f32| b.y + ny * b.h;
+
+    let mut pb = PathBuilder::new();
+    match digit {
+        0 => {
+            pb.move_to(px(0.50), py(0.00));
+            pb.cubic_to(px(0.88), py(0.00), px(1.00), py(0.22), px(1.00), py(0.50));
+            pb.cubic_to(px(1.00), py(0.78), px(0.88), py(1.00), px(0.50), py(1.00));
+            pb.cubic_to(px(0.12), py(1.00), px(0.00), py(0.78), px(0.00), py(0.50));
+            pb.cubic_to(px(0.00), py(0.22), px(0.12), py(0.00), px(0.50), py(0.00));
+            pb.close();
+        }
+        1 => {
+            pb.move_to(px(0.20), py(0.22));
+            pb.line_to(px(0.55), py(0.00));
+            pb.line_to(px(0.55), py(1.00));
+            pb.move_to(px(0.20), py(1.00));
+            pb.line_to(px(0.88), py(1.00));
+        }
+        2 => {
+            pb.move_to(px(0.06), py(0.25));
+            pb.cubic_to(px(0.08), py(0.02), px(0.32), py(0.00), px(0.52), py(0.00));
+            pb.cubic_to(px(0.84), py(0.00), px(0.98), py(0.13), px(0.98), py(0.28));
+            pb.cubic_to(px(0.98), py(0.49), px(0.58), py(0.68), px(0.04), py(1.00));
+            pb.line_to(px(1.00), py(1.00));
+        }
+        3 => {
+            pb.move_to(px(0.08), py(0.16));
+            pb.cubic_to(px(0.18), py(0.00), px(0.42), py(0.00), px(0.56), py(0.00));
+            pb.cubic_to(px(0.84), py(0.00), px(0.96), py(0.11), px(0.96), py(0.24));
+            pb.cubic_to(px(0.96), py(0.39), px(0.78), py(0.48), px(0.48), py(0.48));
+            pb.line_to(px(0.36), py(0.48));
+            pb.move_to(px(0.48), py(0.48));
+            pb.cubic_to(px(0.82), py(0.48), px(1.00), py(0.59), px(1.00), py(0.75));
+            pb.cubic_to(px(1.00), py(0.91), px(0.82), py(1.00), px(0.52), py(1.00));
+            pb.cubic_to(px(0.28), py(1.00), px(0.12), py(0.94), px(0.04), py(0.84));
+        }
+        4 => {
+            pb.move_to(px(0.74), py(1.00));
+            pb.line_to(px(0.74), py(0.00));
+            pb.line_to(px(0.02), py(0.68));
+            pb.line_to(px(1.00), py(0.68));
+        }
+        5 => {
+            pb.move_to(px(0.92), py(0.00));
+            pb.line_to(px(0.14), py(0.00));
+            pb.line_to(px(0.08), py(0.44));
+            pb.cubic_to(px(0.22), py(0.38), px(0.38), py(0.36), px(0.56), py(0.36));
+            pb.cubic_to(px(0.86), py(0.36), px(1.00), py(0.50), px(1.00), py(0.69));
+            pb.cubic_to(px(1.00), py(0.88), px(0.80), py(1.00), px(0.50), py(1.00));
+            pb.cubic_to(px(0.26), py(1.00), px(0.12), py(0.93), px(0.04), py(0.84));
+        }
+        6 => {
+            pb.move_to(px(0.88), py(0.10));
+            pb.cubic_to(px(0.78), py(0.02), px(0.64), py(0.00), px(0.48), py(0.00));
+            pb.cubic_to(px(0.14), py(0.00), px(0.00), py(0.26), px(0.00), py(0.60));
+            pb.cubic_to(px(0.00), py(0.86), px(0.20), py(1.00), px(0.52), py(1.00));
+            pb.cubic_to(px(0.82), py(1.00), px(1.00), py(0.86), px(1.00), py(0.68));
+            pb.cubic_to(px(1.00), py(0.49), px(0.82), py(0.38), px(0.52), py(0.38));
+            pb.cubic_to(px(0.26), py(0.38), px(0.06), py(0.48), px(0.02), py(0.64));
+        }
+        7 => {
+            pb.move_to(px(0.04), py(0.00));
+            pb.line_to(px(0.98), py(0.00));
+            pb.line_to(px(0.32), py(1.00));
+        }
+        8 => {
+            pb.move_to(px(0.50), py(0.00));
+            pb.cubic_to(px(0.80), py(0.00), px(0.92), py(0.10), px(0.92), py(0.23));
+            pb.cubic_to(px(0.92), py(0.36), px(0.80), py(0.46), px(0.50), py(0.46));
+            pb.cubic_to(px(0.20), py(0.46), px(0.08), py(0.36), px(0.08), py(0.23));
+            pb.cubic_to(px(0.08), py(0.10), px(0.20), py(0.00), px(0.50), py(0.00));
+            pb.close();
+
+            pb.move_to(px(0.50), py(0.46));
+            pb.cubic_to(px(0.84), py(0.46), px(1.00), py(0.57), px(1.00), py(0.73));
+            pb.cubic_to(px(1.00), py(0.89), px(0.84), py(1.00), px(0.50), py(1.00));
+            pb.cubic_to(px(0.16), py(1.00), px(0.00), py(0.89), px(0.00), py(0.73));
+            pb.cubic_to(px(0.00), py(0.57), px(0.16), py(0.46), px(0.50), py(0.46));
+            pb.close();
+        }
+        9 => {
+            pb.move_to(px(0.12), py(0.90));
+            pb.cubic_to(px(0.22), py(0.98), px(0.36), py(1.00), px(0.52), py(1.00));
+            pb.cubic_to(px(0.86), py(1.00), px(1.00), py(0.74), px(1.00), py(0.40));
+            pb.cubic_to(px(1.00), py(0.14), px(0.80), py(0.00), px(0.48), py(0.00));
+            pb.cubic_to(px(0.18), py(0.00), px(0.00), py(0.14), px(0.00), py(0.32));
+            pb.cubic_to(px(0.00), py(0.51), px(0.18), py(0.62), px(0.48), py(0.62));
+            pb.cubic_to(px(0.74), py(0.62), px(0.94), py(0.52), px(0.98), py(0.36));
+        }
+        _ => return,
+    }
+
+    if let Some(path) = pb.finish() {
+        let stroke = Stroke {
+            width: b.stroke_w,
+            line_cap: tiny_skia::LineCap::Round,
+            line_join: tiny_skia::LineJoin::Round,
+            ..Default::default()
+        };
+        pixmap.stroke_path(&path, paint, &stroke, Transform::identity(), None);
+    }
 }
 
 /// Approximate a circular arc with cubic Bézier segments (max π/2 per segment).
@@ -540,34 +745,77 @@ mod tests {
 
     #[test]
     fn render_returns_correct_byte_count() {
-        let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", false);
+        let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", false, 25);
         assert_eq!(bytes.len(), (SIZE * SIZE * 4) as usize);
     }
 
     #[test]
     fn render_paused_returns_correct_byte_count() {
-        let bytes = render_tray_icon_rgba(&TrayColors::default(), true, 0.0, "work", false);
+        let bytes = render_tray_icon_rgba(&TrayColors::default(), true, 0.0, "work", false, 25);
         assert_eq!(bytes.len(), (SIZE * SIZE * 4) as usize);
     }
 
     #[test]
     fn render_paused_preserves_progress_arc() {
-        let empty = render_tray_icon_rgba(&TrayColors::default(), true, 0.0, "work", false);
-        let half = render_tray_icon_rgba(&TrayColors::default(), true, 0.5, "work", false);
+        let empty = render_tray_icon_rgba(&TrayColors::default(), true, 0.0, "work", false, 25);
+        let half = render_tray_icon_rgba(&TrayColors::default(), true, 0.5, "work", false, 25);
         assert!(empty != half);
     }
 
     #[test]
     fn render_paused_still_shows_pause_indicator() {
-        let running = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", false);
-        let paused = render_tray_icon_rgba(&TrayColors::default(), true, 0.5, "work", false);
+        let running = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", false, 25);
+        let paused = render_tray_icon_rgba(&TrayColors::default(), true, 0.5, "work", false, 25);
         assert!(running != paused);
     }
 
     #[test]
     fn render_zero_progress_returns_correct_byte_count() {
-        let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.0, "work", false);
+        let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.0, "work", false, 25);
         assert_eq!(bytes.len(), (SIZE * SIZE * 4) as usize);
+    }
+
+    #[test]
+    fn remaining_minutes_rounds_up_except_zero() {
+        assert_eq!(remaining_minutes(0), 0);
+        assert_eq!(remaining_minutes(1), 1);
+        assert_eq!(remaining_minutes(59), 1);
+        assert_eq!(remaining_minutes(60), 1);
+        assert_eq!(remaining_minutes(61), 2);
+        assert_eq!(remaining_minutes(1440), 24);
+        assert_eq!(remaining_minutes(1441), 25);
+        assert_eq!(remaining_minutes(1500), 25);
+    }
+
+    #[test]
+    fn render_different_minutes_produce_different_icons() {
+        let m25 = render_tray_icon_rgba(&TrayColors::default(), false, 0.2, "work", true, 25);
+        let m24 = render_tray_icon_rgba(&TrayColors::default(), false, 0.2, "work", true, 24);
+        assert!(m25 != m24);
+
+        let m5 = render_tray_icon_rgba(&TrayColors::default(), false, 0.0, "short-break", true, 5);
+        let m0 = render_tray_icon_rgba(&TrayColors::default(), false, 0.0, "short-break", true, 0);
+        assert!(m5 != m0);
+    }
+
+    #[test]
+    fn render_minutes_clamps_above_99_without_panic() {
+        for mins in [0, 1, 9, 10, 25, 90, 99, 120] {
+            let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", true, mins);
+            assert_eq!(bytes.len(), (SIZE * SIZE * 4) as usize);
+        }
+    }
+
+    #[test]
+    fn render_running_draws_center_pixels() {
+        let bytes = render_tray_icon_rgba(&TrayColors::default(), false, 0.5, "work", true, 25);
+        let has_center_alpha = (16..48).any(|y| {
+            (16..48).any(|x| {
+                let idx = ((y * SIZE as usize + x) * 4) + 3;
+                bytes[idx] > 0
+            })
+        });
+        assert!(has_center_alpha, "expected minute digits to draw pixels inside the ring");
     }
 
     #[test]
