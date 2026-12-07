@@ -151,7 +151,20 @@ pub fn settings_set(
         } else {
             0.0
         };
-        tray::update_icon(&tray_state, &snap.round_type, snap.is_paused, progress);
+        let remaining_secs = snap.total_secs.saturating_sub(snap.elapsed_secs);
+        tray::update_icon(&tray_state, &snap.round_type, snap.is_paused, progress, remaining_secs);
+    }
+
+    // Refresh the tray icon when round durations change so the minute readout updates immediately.
+    if matches!(key.as_str(), "time_work_secs" | "time_short_break_secs" | "time_long_break_secs") {
+        let snap = timer.get_snapshot();
+        let progress = if snap.total_secs > 0 {
+            snap.elapsed_secs as f32 / snap.total_secs as f32
+        } else {
+            0.0
+        };
+        let remaining_secs = snap.total_secs.saturating_sub(snap.elapsed_secs);
+        tray::update_icon(&tray_state, &snap.round_type, snap.is_paused, progress, remaining_secs);
     }
 
     // Update tray icon colors when the active theme changes.
@@ -169,7 +182,8 @@ pub fn settings_set(
             } else {
                 0.0
             };
-            tray::update_icon(&tray_state, &snap.round_type, snap.is_paused, progress);
+            let remaining_secs = snap.total_secs.saturating_sub(snap.elapsed_secs);
+            tray::update_icon(&tray_state, &snap.round_type, snap.is_paused, progress, remaining_secs);
         }
     }
 

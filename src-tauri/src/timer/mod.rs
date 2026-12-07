@@ -237,8 +237,9 @@ fn listen_events(
     ctx: ListenContext,
 ) {
     let ListenContext { sequence, settings, shared, engine, tray, db } = ctx;
-    // Track last tray progress to throttle redraws to ≥ 1% delta.
+    // Track last tray progress to throttle redraws to ≥ 1% delta or a minute change.
     let mut last_tray_progress: f32 = -1.0;
+    let mut last_tray_minutes: Option<u32> = None;
     // Active session row ID for recording (None = not started yet).
     let mut current_session_id: Option<i64> = None;
 
@@ -251,6 +252,10 @@ fn listen_events(
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
                     websocket::broadcast_started(&ws, total_secs);
                 }
+                let rt = sequence.lock().unwrap().current_round.as_str().to_string();
+                tray::update_icon(&tray, &rt, false, 0.0, total_secs);
+                last_tray_progress = 0.0;
+                last_tray_minutes = Some(tray::remaining_minutes(total_secs));
                 tray::update_menu_items(&tray, true, false);
             }
 
@@ -289,15 +294,18 @@ fn listen_events(
                     }
                 }
 
-                // Update tray arc — throttle to 1% visual change.
+                // Update tray arc & minute label — throttle to ≥1% visual change or minute boundary.
                 let progress = if total_secs > 0 {
                     elapsed_secs as f32 / total_secs as f32
                 } else {
                     0.0
                 };
-                if (progress - last_tray_progress).abs() >= 0.01 {
-                    tray::update_icon(&tray, &rt, false, progress);
+                let remaining_secs = total_secs.saturating_sub(elapsed_secs);
+                let mins = tray::remaining_minutes(remaining_secs);
+                if (progress - last_tray_progress).abs() >= 0.01 || last_tray_minutes != Some(mins) {
+                    tray::update_icon(&tray, &rt, false, progress, remaining_secs);
                     last_tray_progress = progress;
+                    last_tray_minutes = Some(mins);
                 }
             }
 
@@ -373,8 +381,9 @@ fn listen_events(
                 // regardless of how long the round is.  Using 0.0 here caused
                 // a ≥15-second blank period before the arc started animating.
                 let rt = sequence.lock().unwrap().current_round.as_str().to_string();
-                tray::update_icon(&tray, &rt, false, 0.0);
+                tray::update_icon(&tray, &rt, false, 0.0, next_duration);
                 last_tray_progress = -1.0;
+                last_tray_minutes = Some(tray::remaining_minutes(next_duration));
 
                 // Broadcast round-change to any connected WebSocket clients.
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
@@ -414,7 +423,8 @@ fn listen_events(
                     seq.current_duration_secs(&s)
                 };
                 let progress = if total > 0 { elapsed_secs as f32 / total as f32 } else { 0.0 };
-                tray::update_icon(&tray, &rt, true, progress);
+                let remaining_secs = total.saturating_sub(elapsed_secs);
+                tray::update_icon(&tray, &rt, true, progress, remaining_secs);
                 tray::update_menu_items(&tray, false, true);
             }
 
@@ -434,8 +444,10 @@ fn listen_events(
                     seq.current_duration_secs(&s)
                 };
                 let progress = if total > 0 { elapsed_secs as f32 / total as f32 } else { 0.0 };
-                tray::update_icon(&tray, &rt, false, progress);
+                let remaining_secs = total.saturating_sub(elapsed_secs);
+                tray::update_icon(&tray, &rt, false, progress, remaining_secs);
                 last_tray_progress = progress;
+                last_tray_minutes = Some(tray::remaining_minutes(remaining_secs));
                 tray::update_menu_items(&tray, true, false);
             }
 
@@ -469,8 +481,9 @@ fn listen_events(
 
                 // Reset tray to idle (empty arc).
                 let rt = sequence.lock().unwrap().current_round.as_str().to_string();
-                tray::update_icon(&tray, &rt, false, 0.0);
+                tray::update_icon(&tray, &rt, false, 0.0, duration);
                 last_tray_progress = -1.0;
+                last_tray_minutes = Some(tray::remaining_minutes(duration));
                 tray::update_menu_items(&tray, false, false);
             }
 
@@ -490,7 +503,8 @@ fn listen_events(
                     seq.current_duration_secs(&s)
                 };
                 let progress = if total > 0 { elapsed_secs as f32 / total as f32 } else { 0.0 };
-                tray::update_icon(&tray, &rt, true, progress);
+                let remaining_secs = total.saturating_sub(elapsed_secs);
+                tray::update_icon(&tray, &rt, true, progress, remaining_secs);
             }
         }
     }
