@@ -150,7 +150,10 @@ fn run_loop(
 
             // -----------------------------------------------------------------
             Phase::Paused | Phase::Suspended => match cmd_rx.recv() {
-                Ok(TimerCommand::Resume | TimerCommand::WakeResume) => {
+                // Start is handled like Resume: if the timer was paused before
+                // its first tick, elapsed_secs is still 0 and the controller's
+                // toggle sends Start. Dropping it would leave the timer stuck.
+                Ok(TimerCommand::Resume | TimerCommand::WakeResume | TimerCommand::Start) => {
                     let _ = event_tx.send(TimerEvent::Resumed { elapsed_secs });
                     Transition::To(Phase::Running(RunningSegment {
                         start: Instant::now(),
@@ -585,6 +588,36 @@ mod tests {
         assert!(
             matches!(events.last(), Some(TimerEvent::Complete { .. })),
             "timer must still complete after clamped Prime in Paused phase"
+        );
+    }
+
+    #[test]
+    fn start_while_paused_before_first_tick_resumes() {
+        // Pausing within the first second leaves elapsed_secs at 0, so the
+        // controller's toggle sends Start (not Resume) on the next click.
+        // The engine must not drop it, or the play button stops responding.
+        let (handle, rx) = spawn(3, TICK);
+        handle.send(TimerCommand::Start);
+        handle.send(TimerCommand::Pause);
+        std::thread::sleep(TICK / 2);
+        let before = drain(&rx);
+        assert!(
+            before
+                .iter()
+                .any(|e| matches!(e, TimerEvent::Paused { elapsed_secs: 0 })),
+            "expected Paused at elapsed_secs 0, got {before:?}"
+        );
+
+        handle.send(TimerCommand::Start);
+        let events = collect_until_complete(&rx, Duration::from_secs(2));
+        let ticks = events
+            .iter()
+            .filter(|e| matches!(e, TimerEvent::Tick { .. }))
+            .count();
+        assert_eq!(ticks, 3, "timer must run to completion after Start, got {ticks} ticks");
+        assert!(
+            matches!(events.last(), Some(TimerEvent::Complete { .. })),
+            "last event must be Complete"
         );
     }
 
