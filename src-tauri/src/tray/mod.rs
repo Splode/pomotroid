@@ -389,7 +389,7 @@ pub fn update_icon(state: &Arc<TrayState>, round_type: &str, paused: bool, progr
 /// Update the tray menu items to reflect the current timer state.
 ///
 /// - `is_running`: timer is actively counting down.
-/// - `is_paused`: timer has been started and then paused (elapsed > 0, not running).
+/// - `is_paused`: timer has been started and then paused (not running, not idle).
 ///
 /// No-op when the tray menu has not been created yet.
 pub fn update_menu_items(state: &Arc<TrayState>, is_running: bool, is_paused: bool) {

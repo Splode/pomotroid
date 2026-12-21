@@ -31,7 +31,7 @@ pub struct TimerSnapshot {
     pub elapsed_secs: u32,
     pub total_secs: u32,
     pub is_running: bool,
-    /// True if the timer has been started and then paused (elapsed > 0, not running).
+    /// True if the timer has been started and then paused (not running, not idle).
     pub is_paused: bool,
     pub work_round_number: u32,
     pub work_rounds_total: u32,
@@ -44,9 +44,57 @@ pub struct TimerSnapshot {
 // Shared mutable state between the controller and the event-listener thread
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Default)]
 struct TimerShared {
     elapsed_secs: u32,
     is_running: bool,
+    is_paused: bool,
+}
+
+impl TimerShared {
+    fn is_idle(&self) -> bool {
+        !self.is_running && !self.is_paused
+    }
+
+    fn toggle_command(&self) -> TimerCommand {
+        if self.is_running {
+            TimerCommand::Pause
+        } else if self.is_paused {
+            TimerCommand::Resume
+        } else {
+            TimerCommand::Start
+        }
+    }
+
+    fn apply_event(&mut self, event: &TimerEvent) {
+        match event {
+            TimerEvent::Started { .. } => {
+                self.elapsed_secs = 0;
+                self.is_running = true;
+                self.is_paused = false;
+            }
+            TimerEvent::Tick { elapsed_secs, .. } => {
+                self.elapsed_secs = *elapsed_secs;
+                self.is_running = true;
+                self.is_paused = false;
+            }
+            TimerEvent::Paused { elapsed_secs } | TimerEvent::Suspended { elapsed_secs } => {
+                self.elapsed_secs = *elapsed_secs;
+                self.is_running = false;
+                self.is_paused = true;
+            }
+            TimerEvent::Resumed { elapsed_secs } => {
+                self.elapsed_secs = *elapsed_secs;
+                self.is_running = true;
+                self.is_paused = false;
+            }
+            TimerEvent::Complete { .. } | TimerEvent::Reset => {
+                self.elapsed_secs = 0;
+                self.is_running = false;
+                self.is_paused = false;
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -79,10 +127,7 @@ impl TimerController {
 
         let sequence = Arc::new(Mutex::new(seq));
         let settings_arc = Arc::new(Mutex::new(settings));
-        let shared = Arc::new(Mutex::new(TimerShared {
-            elapsed_secs: 0,
-            is_running: false,
-        }));
+        let shared = Arc::new(Mutex::new(TimerShared::default()));
 
         // Clone handles for the event-listener thread.
         let seq_thread = Arc::clone(&sequence);
@@ -122,17 +167,14 @@ impl TimerController {
 
     /// Toggle: start a fresh timer if idle, resume if paused, pause if running.
     pub fn toggle(&self) {
-        let s = self.shared.lock().unwrap();
-        if s.is_running {
-            log::info!("[timer] pause");
-            self.engine.send(TimerCommand::Pause);
-        } else if s.elapsed_secs > 0 {
-            log::info!("[timer] resume");
-            self.engine.send(TimerCommand::Resume);
-        } else {
-            log::info!("[timer] start");
-            self.engine.send(TimerCommand::Start);
+        let cmd = self.shared.lock().unwrap().toggle_command();
+        match cmd {
+            TimerCommand::Pause => log::info!("[timer] pause"),
+            TimerCommand::Resume => log::info!("[timer] resume"),
+            TimerCommand::Start => log::info!("[timer] start"),
+            _ => {}
         }
+        self.engine.send(cmd);
     }
 
     pub fn reset(&self) {
@@ -179,25 +221,11 @@ impl TimerController {
     // --- Query ---
 
     pub fn get_snapshot(&self) -> TimerSnapshot {
-        let seq = self.sequence.lock().unwrap();
-        let settings = self.settings.lock().unwrap();
-        let shared = self.shared.lock().unwrap();
-
-        TimerSnapshot {
-            round_type: seq.current_round.as_str().to_string(),
-            previous_round_type: seq.previous_round.map(|r| r.as_str().to_string()).unwrap_or_default(),
-            elapsed_secs: shared.elapsed_secs,
-            total_secs: seq.current_duration_secs(&settings),
-            is_running: shared.is_running,
-            is_paused: !shared.is_running && shared.elapsed_secs > 0,
-            work_round_number: seq.work_round_number,
-            work_rounds_total: seq.work_rounds_total,
-            session_work_count: seq.session_work_count,
-        }
+        build_snapshot(&self.sequence, &self.settings, &self.shared)
     }
 
     /// Apply new settings values. Updates the in-memory copy and, if the
-    /// timer is idle (not running and no elapsed progress), reconfigures the
+    /// timer is idle (not running and not paused), reconfigures the
     /// engine so the next Start uses the new duration.
     ///
     /// When the timer is running or paused, the current countdown is left
@@ -209,9 +237,7 @@ impl TimerController {
         // reflect the new long_break_interval immediately.
         self.sequence.lock().unwrap().work_rounds_total = new.long_break_interval;
         *self.settings.lock().unwrap() = new;
-        let s = self.shared.lock().unwrap();
-        let is_idle = !s.is_running && s.elapsed_secs == 0;
-        drop(s);
+        let is_idle = self.shared.lock().unwrap().is_idle();
         if is_idle {
             self.reconfigure();
         }
@@ -243,10 +269,10 @@ fn listen_events(
     let mut current_session_id: Option<i64> = None;
 
     while let Ok(event) = event_rx.recv() {
+        shared.lock().unwrap().apply_event(&event);
         match event {
             TimerEvent::Started { total_secs } => {
                 log::info!("[timer] started total={total_secs}s");
-                shared.lock().unwrap().is_running = true;
                 let _ = app.emit("timer:started", serde_json::json!({ "total_secs": total_secs }));
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
                     websocket::broadcast_started(&ws, total_secs);
@@ -255,11 +281,6 @@ fn listen_events(
             }
 
             TimerEvent::Tick { elapsed_secs, total_secs } => {
-                {
-                    let mut s = shared.lock().unwrap();
-                    s.elapsed_secs = elapsed_secs;
-                    s.is_running = true;
-                }
                 let _ = app.emit(
                     "timer:tick",
                     serde_json::json!({ "elapsed_secs": elapsed_secs, "total_secs": total_secs }),
@@ -321,13 +342,6 @@ fn listen_events(
                     let (rt, dur) = seq.advance(&s);
                     (rt, dur, s.auto_start_work, s.auto_start_break)
                 };
-
-                // Reset shared state for the new round.
-                {
-                    let mut s = shared.lock().unwrap();
-                    s.elapsed_secs = 0;
-                    s.is_running = false;
-                }
 
                 // Arm the next round's duration without risking a late
                 // reconfigure that kicks a freshly-started timer back to Idle.
@@ -400,7 +414,6 @@ fn listen_events(
 
             TimerEvent::Paused { elapsed_secs } => {
                 log::info!("[timer] paused elapsed={elapsed_secs}s");
-                shared.lock().unwrap().is_running = false;
                 let _ = app.emit("timer:paused", serde_json::json!({ "elapsed_secs": elapsed_secs }));
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
                     websocket::broadcast_paused(&ws, elapsed_secs);
@@ -420,7 +433,6 @@ fn listen_events(
 
             TimerEvent::Resumed { elapsed_secs } => {
                 log::info!("[timer] resumed elapsed={elapsed_secs}s");
-                shared.lock().unwrap().is_running = true;
                 let _ = app.emit("timer:resumed", serde_json::json!({ "elapsed_secs": elapsed_secs }));
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
                     websocket::broadcast_resumed(&ws, elapsed_secs);
@@ -444,11 +456,6 @@ fn listen_events(
                 // Abandon the active session (leave DB row as-is).
                 current_session_id = None;
 
-                {
-                    let mut s = shared.lock().unwrap();
-                    s.elapsed_secs = 0;
-                    s.is_running = false;
-                }
                 let snapshot = build_snapshot(&sequence, &settings, &shared);
                 let _ = app.emit("timer:reset", snapshot);
                 if let Some(ws) = app.try_state::<Arc<WsState>>() {
@@ -476,7 +483,6 @@ fn listen_events(
 
             TimerEvent::Suspended { elapsed_secs } => {
                 log::info!("[timer] suspended by system elapsed={elapsed_secs}s");
-                shared.lock().unwrap().is_running = false;
                 let _ = app.emit(
                     "timer:suspended",
                     serde_json::json!({ "elapsed_secs": elapsed_secs }),
@@ -511,9 +517,181 @@ fn build_snapshot(
         elapsed_secs: sh.elapsed_secs,
         total_secs: seq.current_duration_secs(&s),
         is_running: sh.is_running,
-        is_paused: !sh.is_running && sh.elapsed_secs > 0,
+        is_paused: sh.is_paused,
         work_round_number: seq.work_round_number,
         work_rounds_total: seq.work_rounds_total,
         session_work_count: seq.session_work_count,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TICK: Duration = Duration::from_millis(80);
+    const EVENT_TIMEOUT: Duration = Duration::from_millis(300);
+
+    struct TestState {
+        sequence: Arc<Mutex<SequenceState>>,
+        settings: Arc<Mutex<Settings>>,
+        shared: Arc<Mutex<TimerShared>>,
+    }
+
+    impl TestState {
+        fn new() -> Self {
+            let settings = Settings::default();
+            let sequence = SequenceState::new(settings.long_break_interval);
+            Self {
+                sequence: Arc::new(Mutex::new(sequence)),
+                settings: Arc::new(Mutex::new(settings)),
+                shared: Arc::new(Mutex::new(TimerShared::default())),
+            }
+        }
+
+        fn toggle(&self, engine: &EngineHandle) {
+            let cmd = self.shared.lock().unwrap().toggle_command();
+            engine.send(cmd);
+        }
+
+        fn apply(&self, event: &TimerEvent) {
+            self.shared.lock().unwrap().apply_event(event);
+        }
+
+        fn snapshot(&self) -> TimerSnapshot {
+            build_snapshot(&self.sequence, &self.settings, &self.shared)
+        }
+
+        fn is_idle(&self) -> bool {
+            self.shared.lock().unwrap().is_idle()
+        }
+    }
+
+    #[test]
+    fn pause_at_zero_then_toggle_resumes_and_reports_paused() {
+        let state = TestState::new();
+        let (engine, rx) = engine::spawn(3, TICK);
+
+        // 1. Toggle from Idle -> Started.
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Started event");
+        assert!(matches!(ev, TimerEvent::Started { total_secs: 3 }));
+        state.apply(&ev);
+
+        // 2. Toggle again immediately (before first tick) -> Paused at elapsed 0.
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Paused event");
+        assert!(
+            matches!(ev, TimerEvent::Paused { elapsed_secs: 0 }),
+            "expected Paused at elapsed 0, got {ev:?}"
+        );
+        state.apply(&ev);
+
+        // Snapshot must report paused (not idle), and apply_settings must not treat it as idle.
+        let snap = state.snapshot();
+        assert_eq!(snap.elapsed_secs, 0);
+        assert!(!snap.is_running);
+        assert!(snap.is_paused, "snapshot should report is_paused=true when paused at elapsed 0");
+        assert!(!state.is_idle(), "paused at elapsed 0 must not be treated as idle");
+
+        // 3. Toggle again -> must Resume (not send Start, which Paused drops) and tick.
+        state.toggle(&engine);
+        let ev = rx
+            .recv_timeout(EVENT_TIMEOUT)
+            .expect("expected Resumed event after toggling from pause at elapsed 0");
+        assert!(
+            matches!(ev, TimerEvent::Resumed { elapsed_secs: 0 }),
+            "expected Resumed at elapsed 0, got {ev:?}"
+        );
+        state.apply(&ev);
+
+        let snap = state.snapshot();
+        assert!(snap.is_running, "snapshot should report is_running=true after resume");
+        assert!(!snap.is_paused, "snapshot should report is_paused=false after resume");
+
+        // Verify the engine actually continues ticking.
+        let ev = rx
+            .recv_timeout(EVENT_TIMEOUT)
+            .expect("expected Tick event after resuming from pause at elapsed 0");
+        assert!(
+            matches!(ev, TimerEvent::Tick { elapsed_secs: 1, total_secs: 3 }),
+            "expected Tick elapsed=1, got {ev:?}"
+        );
+
+        engine.send(TimerCommand::Shutdown);
+    }
+
+    #[test]
+    fn reset_and_skip_clear_paused_at_zero() {
+        let state = TestState::new();
+        let (engine, rx) = engine::spawn(3, TICK);
+
+        // Pause at 0, then Reset -> back to Idle so next toggle sends Start.
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Started");
+        state.apply(&ev);
+
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Paused");
+        state.apply(&ev);
+
+        engine.send(TimerCommand::Reset);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Reset");
+        assert!(matches!(ev, TimerEvent::Reset));
+        state.apply(&ev);
+
+        let snap = state.snapshot();
+        assert!(!snap.is_running);
+        assert!(!snap.is_paused);
+        assert!(state.is_idle());
+        assert!(matches!(state.shared.lock().unwrap().toggle_command(), TimerCommand::Start));
+
+        // Pause at 0 again, then Skip -> Complete clears paused and returns to Idle.
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Started");
+        state.apply(&ev);
+
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Paused");
+        state.apply(&ev);
+
+        engine.send(TimerCommand::Skip);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Complete");
+        assert!(matches!(ev, TimerEvent::Complete { skipped: true }));
+        state.apply(&ev);
+
+        let snap = state.snapshot();
+        assert!(!snap.is_running);
+        assert!(!snap.is_paused);
+        assert!(state.is_idle());
+        assert!(matches!(state.shared.lock().unwrap().toggle_command(), TimerCommand::Start));
+
+        engine.send(TimerCommand::Shutdown);
+    }
+
+    #[test]
+    fn suspended_at_zero_then_toggle_resumes() {
+        let state = TestState::new();
+        let (engine, rx) = engine::spawn(3, TICK);
+
+        state.toggle(&engine);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Started");
+        state.apply(&ev);
+
+        engine.send(TimerCommand::Suspend);
+        let ev = rx.recv_timeout(EVENT_TIMEOUT).expect("expected Suspended");
+        assert!(matches!(ev, TimerEvent::Suspended { elapsed_secs: 0 }));
+        state.apply(&ev);
+
+        let snap = state.snapshot();
+        assert!(!snap.is_running);
+        assert!(snap.is_paused);
+
+        state.toggle(&engine);
+        let ev = rx
+            .recv_timeout(EVENT_TIMEOUT)
+            .expect("expected Resumed after toggling from suspend at elapsed 0");
+        assert!(matches!(ev, TimerEvent::Resumed { elapsed_secs: 0 }));
+
+        engine.send(TimerCommand::Shutdown);
     }
 }
