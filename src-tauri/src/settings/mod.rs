@@ -14,6 +14,8 @@ use std::collections::HashMap;
 pub struct Settings {
     pub always_on_top: bool,
     pub break_always_on_top: bool,
+    pub bring_to_front_on_round_end: bool,
+    pub reminder_popup_enabled: bool,
     pub auto_start_work: bool,
     pub auto_start_break: bool,
     pub tray_icon_enabled: bool,
@@ -72,6 +74,8 @@ impl Default for Settings {
         Self {
             always_on_top: false,
             break_always_on_top: false,
+            bring_to_front_on_round_end: false,
+            reminder_popup_enabled: false,
             auto_start_work: true,
             auto_start_break: true,
             tray_icon_enabled: false,
@@ -181,6 +185,12 @@ pub fn load(conn: &Connection) -> Result<Settings> {
     Ok(Settings {
         always_on_top: parse_bool(&map, "always_on_top", d.always_on_top),
         break_always_on_top: parse_bool(&map, "break_always_on_top", d.break_always_on_top),
+        bring_to_front_on_round_end: parse_bool(
+            &map,
+            "bring_to_front_on_round_end",
+            d.bring_to_front_on_round_end,
+        ),
+        reminder_popup_enabled: parse_bool(&map, "reminder_popup", d.reminder_popup_enabled),
         auto_start_work: parse_bool(&map, "auto_start_work", d.auto_start_work),
         auto_start_break: parse_bool(&map, "auto_start_break", d.auto_start_break),
         tray_icon_enabled: parse_bool(&map, "tray_icon_enabled", d.tray_icon_enabled),
@@ -335,6 +345,8 @@ mod tests {
             assert_eq!(s.shortcut_restart, "Control+F4");
         }
         assert!(!s.always_on_top);
+        assert!(!s.bring_to_front_on_round_end);
+        assert!(!s.reminder_popup_enabled);
         assert!(!s.websocket_enabled);
         assert_eq!(s.websocket_port, 1314);
         assert_eq!(s.theme_mode, "auto");

@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "Cuando está activado, el arco de progreso cuenta regresivamente hasta cero en lugar de llenarse.",
   "tooltip_auto_start_work": "Iniciar automáticamente la siguiente ronda de trabajo cuando termina un descanso.",
   "tooltip_auto_start_break": "Iniciar automáticamente el descanso cuando termina una ronda de trabajo.",
-  "tooltip_websocket": "Activa un servidor WebSocket local para integraciones externas como overlays de streaming. Desactivado por defecto."
+  "tooltip_websocket": "Activa un servidor WebSocket local para integraciones externas como overlays de streaming. Desactivado por defecto.",
+  "system_toggle_bring_to_front": "Traer al frente al terminar la ronda",
+  "system_toggle_bring_to_front_desc": "Restaurar y elevar la ventana del temporizador cuando termine una ronda de enfoque o descanso.",
+  "notif_toggle_reminder_popup": "Ventana emergente de recordatorio",
+  "notif_toggle_reminder_popup_desc": "Mostrar una ventana de recordatorio centrada en pantalla cuando termine una ronda de enfoque o descanso.",
+  "reminder_break_title": "Enfoque terminado — tómate un descanso",
+  "reminder_work_title": "Descanso terminado — vuelve a enfocarte",
+  "reminder_work_next_title": "Ronda de enfoque completada",
+  "reminder_btn_start_break": "Iniciar descanso",
+  "reminder_btn_start_focus": "Iniciar enfoque",
+  "reminder_btn_dismiss": "Cerrar"
 }

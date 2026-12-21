@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "启用后，进度弧从满倒计时至零，而非从零填充。",
   "tooltip_auto_start_work": "休息结束后自动开始下一个工作轮次。",
   "tooltip_auto_start_break": "工作轮次结束后自动开始休息。",
-  "tooltip_websocket": "启用本地 WebSocket 服务器，用于直播覆盖层等外部集成。默认禁用。"
+  "tooltip_websocket": "启用本地 WebSocket 服务器，用于直播覆盖层等外部集成。默认禁用。",
+  "system_toggle_bring_to_front": "轮次结束时弹出窗口",
+  "system_toggle_bring_to_front_desc": "专注或休息结束时自动还原并将计时器窗口置于最前。",
+  "notif_toggle_reminder_popup": "居中提醒弹窗",
+  "notif_toggle_reminder_popup_desc": "专注或休息结束时在屏幕中央弹出置顶提醒窗口。",
+  "reminder_break_title": "专注结束，休息一下",
+  "reminder_work_title": "休息结束，继续专注",
+  "reminder_work_next_title": "专注轮次完成",
+  "reminder_btn_start_break": "开始休息",
+  "reminder_btn_start_focus": "开始专注",
+  "reminder_btn_dismiss": "知道了"
 }

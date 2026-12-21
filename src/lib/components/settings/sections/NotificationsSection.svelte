@@ -155,6 +155,12 @@
     checked={$settings.notifications_enabled}
     onclick={() => toggle('notifications', $settings.notifications_enabled)}
   />
+  <SettingsToggle
+    label={m.notif_toggle_reminder_popup()}
+    description={m.notif_toggle_reminder_popup_desc()}
+    checked={$settings.reminder_popup_enabled}
+    onclick={() => toggle('reminder_popup', $settings.reminder_popup_enabled)}
+  />
 
   <div class="group-heading">{m.notif_group_tick()}</div>
 

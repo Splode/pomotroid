@@ -32,6 +32,8 @@ export interface Settings {
   notifications_enabled: boolean;
   always_on_top: boolean;
   break_always_on_top: boolean;
+  bring_to_front_on_round_end: boolean;
+  reminder_popup_enabled: boolean;
   volume: number; // 0.0–1.0
   tick_sounds_during_work: boolean;
   tick_sounds_during_break: boolean;
@@ -56,6 +58,14 @@ export interface Settings {
   local_shortcut_volume_up: string;
   local_shortcut_mute: string;
   local_shortcut_fullscreen: string;
+}
+
+/** Mirrors Rust `ReminderPayload` — shown in the centered round-end reminder popup. */
+export interface ReminderPayload {
+  round_type: RoundType;
+  previous_round_type: string;
+  duration_secs: number;
+  auto_started: boolean;
 }
 
 /** Returned by `check_update` — describes an available update. */

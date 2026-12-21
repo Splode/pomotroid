@@ -12,6 +12,7 @@ import type {
   DetailedStats,
   HeatmapStats,
   UpdateInfo,
+  ReminderPayload,
 } from '$lib/types';
 
 // --- Timer commands ---
@@ -39,6 +40,8 @@ export const getThemes = () => invoke<Theme[]>('themes_list');
 
 export const notificationShow = (title: string, body: string) =>
   invoke<void>('notification_show', { title, body });
+
+export const getReminderState = () => invoke<ReminderPayload | null>('reminder_get_state');
 
 // --- Window commands ---
 
@@ -132,3 +135,6 @@ export const onThemesChanged = (cb: (themes: Theme[]) => void): Promise<Unlisten
 
 export const onSessionsCleared = (cb: () => void): Promise<UnlistenFn> =>
   listen<void>('sessions:cleared', () => cb());
+
+export const onReminderUpdated = (cb: (payload: ReminderPayload) => void): Promise<UnlistenFn> =>
+  listen<ReminderPayload>('reminder:updated', (e) => cb(e.payload));
