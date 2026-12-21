@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "When enabled, the progress arc counts down to zero instead of filling up.",
   "tooltip_auto_start_work": "Automatically start the next work round when a break ends.",
   "tooltip_auto_start_break": "Automatically start the break when a work round completes.",
-  "tooltip_websocket": "Enables a local WebSocket server for external integrations such as stream overlays. Disabled by default."
+  "tooltip_websocket": "Enables a local WebSocket server for external integrations such as stream overlays. Disabled by default.",
+  "system_toggle_bring_to_front": "Bring to Front on Round End",
+  "system_toggle_bring_to_front_desc": "Restore and raise the timer window when a focus or break round ends.",
+  "notif_toggle_reminder_popup": "Reminder Popup",
+  "notif_toggle_reminder_popup_desc": "Show a centered reminder window on screen when a focus or break round ends.",
+  "reminder_break_title": "Focus complete — take a break",
+  "reminder_work_title": "Break over — back to focus",
+  "reminder_work_next_title": "Focus round complete",
+  "reminder_btn_start_break": "Start Break",
+  "reminder_btn_start_focus": "Start Focus",
+  "reminder_btn_dismiss": "Dismiss"
 }

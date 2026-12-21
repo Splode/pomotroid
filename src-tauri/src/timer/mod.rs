@@ -12,6 +12,7 @@ use crate::db::{queries, DbState};
 use crate::settings::Settings;
 use crate::tray::{self, TrayState};
 use crate::websocket::{self, WsState};
+use crate::window::{self, ReminderPayload};
 
 use engine::{EngineHandle, TimerCommand, TimerEvent};
 use sequence::{RoundType, SequenceState};
@@ -356,14 +357,25 @@ fn listen_events(
                 // Lower-priority-during-breaks: when always_on_top is on and
                 // break_always_on_top is enabled, disable always-on-top for
                 // breaks and restore it when work resumes.
-                let (always_on_top, break_always_on_top) = {
+                let (
+                    always_on_top,
+                    break_always_on_top,
+                    bring_to_front_on_round_end,
+                    reminder_popup_enabled,
+                ) = {
                     let s = settings.lock().unwrap();
-                    (s.always_on_top, s.break_always_on_top)
+                    (
+                        s.always_on_top,
+                        s.break_always_on_top,
+                        s.bring_to_front_on_round_end,
+                        s.reminder_popup_enabled,
+                    )
                 };
+                let is_break = next_round != RoundType::Work;
+                let effective_aot = always_on_top && !(break_always_on_top && is_break);
                 if always_on_top {
                     if let Some(window) = app.get_webview_window("main") {
-                        let is_break = next_round != RoundType::Work;
-                        let _ = window.set_always_on_top(!(break_always_on_top && is_break));
+                        let _ = window.set_always_on_top(effective_aot);
                     }
                 }
 
@@ -395,6 +407,27 @@ fn listen_events(
                     // Reset the tray menu to "Start" so it doesn't keep showing
                     // "Pause" from the round that just completed.
                     tray::update_menu_items(&tray, false, false);
+                }
+
+                // Natural round completion only (never on manual skip):
+                // raise the main window and/or show the centered reminder popup
+                // on a separate thread so WebView creation never blocks timer events.
+                if !was_skipped && (bring_to_front_on_round_end || reminder_popup_enabled) {
+                    let app_popup = app.clone();
+                    let payload = ReminderPayload {
+                        round_type: next_round.as_str().to_string(),
+                        previous_round_type: completed_round,
+                        duration_secs: next_duration,
+                        auto_started: should_auto,
+                    };
+                    std::thread::spawn(move || {
+                        if bring_to_front_on_round_end {
+                            window::bring_main_to_front(&app_popup, effective_aot);
+                        }
+                        if reminder_popup_enabled {
+                            window::show_reminder_popup(&app_popup, payload);
+                        }
+                    });
                 }
             }
 

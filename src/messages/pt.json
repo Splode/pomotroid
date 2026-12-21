@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "Quando ativado, o arco de progresso faz contagem regressiva até zero em vez de se preencher.",
   "tooltip_auto_start_work": "Iniciar automaticamente a próxima rodada de trabalho quando uma pausa terminar.",
   "tooltip_auto_start_break": "Iniciar automaticamente a pausa quando uma rodada de trabalho terminar.",
-  "tooltip_websocket": "Ativa um servidor WebSocket local para integrações externas como overlays de streaming. Desativado por padrão."
+  "tooltip_websocket": "Ativa um servidor WebSocket local para integrações externas como overlays de streaming. Desativado por padrão.",
+  "system_toggle_bring_to_front": "Trazer para frente ao fim da rodada",
+  "system_toggle_bring_to_front_desc": "Restaurar e exibir a janela do timer na frente quando uma rodada de foco ou pausa terminar.",
+  "notif_toggle_reminder_popup": "Popup de lembrete",
+  "notif_toggle_reminder_popup_desc": "Exibir uma janela de lembrete centralizada na tela quando uma rodada de foco ou pausa terminar.",
+  "reminder_break_title": "Foco concluído — faça uma pausa",
+  "reminder_work_title": "Pausa encerrada — volte ao foco",
+  "reminder_work_next_title": "Rodada de foco concluída",
+  "reminder_btn_start_break": "Iniciar pausa",
+  "reminder_btn_start_focus": "Iniciar foco",
+  "reminder_btn_dismiss": "Fechar"
 }

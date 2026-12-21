@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "Etkinleştirildiğinde, ilerleme yayı dolmak yerine sıfıra doğru geri sayar.",
   "tooltip_auto_start_work": "Bir mola bittiğinde sonraki çalışma turunu otomatik olarak başlat.",
   "tooltip_auto_start_break": "Bir çalışma turu tamamlandığında molayı otomatik olarak başlat.",
-  "tooltip_websocket": "Yayın yerleşimleri gibi harici entegrasyonlar için yerel bir WebSocket sunucusu etkinleştirir. Varsayılan olarak devre dışıdır."
+  "tooltip_websocket": "Yayın yerleşimleri gibi harici entegrasyonlar için yerel bir WebSocket sunucusu etkinleştirir. Varsayılan olarak devre dışıdır.",
+  "system_toggle_bring_to_front": "Tur bitiminde pencereyi öne getir",
+  "system_toggle_bring_to_front_desc": "Bir odaklanma veya mola turu bittiğinde zamanlayıcı penceresini geri yükleyip öne getirir.",
+  "notif_toggle_reminder_popup": "Hatırlatıcı penceresi",
+  "notif_toggle_reminder_popup_desc": "Bir odaklanma veya mola turu bittiğinde ekranın ortasında hatırlatıcı penceresi gösterir.",
+  "reminder_break_title": "Odaklanma bitti — mola ver",
+  "reminder_work_title": "Mola bitti — odaklanmaya dön",
+  "reminder_work_next_title": "Odaklanma turu tamamlandı",
+  "reminder_btn_start_break": "Molayı başlat",
+  "reminder_btn_start_focus": "Odaklanmayı başlat",
+  "reminder_btn_dismiss": "Kapat"
 }

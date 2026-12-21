@@ -7,6 +7,8 @@
 pub const DEFAULTS: &[(&str, &str)] = &[
     ("always_on_top", "false"),
     ("break_always_on_top", "false"),
+    ("bring_to_front_on_round_end", "false"),
+    ("reminder_popup", "false"),
     ("auto_start_work", "true"),
     ("auto_start_break", "true"),
     ("tray_icon_enabled", "false"),

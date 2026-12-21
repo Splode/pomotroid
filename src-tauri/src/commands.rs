@@ -16,6 +16,7 @@ use crate::themes::{self, Theme};
 use crate::timer::{TimerController, TimerSnapshot};
 use crate::tray::{self, TrayState};
 use crate::websocket::{self, WsState};
+use crate::window::{ReminderPayload, ReminderState};
 
 // ---------------------------------------------------------------------------
 // CMD-01 — Timer commands
@@ -555,6 +556,12 @@ pub fn audio_get_custom_info(
 #[tauri::command]
 pub fn notification_show(title: String, body: String, app: AppHandle) {
     notifications::show(&app, &title, &body);
+}
+
+/// Return the latest round-end reminder payload for the centered reminder popup.
+#[tauri::command]
+pub fn reminder_get_state(reminder: State<'_, ReminderState>) -> Option<ReminderPayload> {
+    reminder.get()
 }
 
 // ---------------------------------------------------------------------------

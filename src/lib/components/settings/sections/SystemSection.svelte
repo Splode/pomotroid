@@ -236,6 +236,12 @@
       onclick={() => toggle('break_always_on_top', $settings.break_always_on_top)}
     />
   {/if}
+  <SettingsToggle
+    label={m.system_toggle_bring_to_front()}
+    description={m.system_toggle_bring_to_front_desc()}
+    checked={$settings.bring_to_front_on_round_end}
+    onclick={() => toggle('bring_to_front_on_round_end', $settings.bring_to_front_on_round_end)}
+  />
 
   <div class="group-heading">{m.system_group_data()}</div>
 

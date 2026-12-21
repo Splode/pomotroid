@@ -19,6 +19,8 @@ const defaults: Settings = {
   notifications_enabled: false,
   always_on_top: false,
   break_always_on_top: false,
+  bring_to_front_on_round_end: false,
+  reminder_popup_enabled: false,
   volume: 1.0,
   tick_sounds_during_work: false,
   tick_sounds_during_break: false,

@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "Lorsqu'activé, l'arc de progression compte à rebours vers zéro au lieu de se remplir.",
   "tooltip_auto_start_work": "Démarrer automatiquement la prochaine session de travail lorsqu'une pause se termine.",
   "tooltip_auto_start_break": "Démarrer automatiquement la pause lorsqu'une session de travail se termine.",
-  "tooltip_websocket": "Active un serveur WebSocket local pour les intégrations externes telles que les overlays de streaming. Désactivé par défaut."
+  "tooltip_websocket": "Active un serveur WebSocket local pour les intégrations externes telles que les overlays de streaming. Désactivé par défaut.",
+  "system_toggle_bring_to_front": "Mettre au premier plan en fin de session",
+  "system_toggle_bring_to_front_desc": "Restaurer et afficher la fenêtre du minuteur au premier plan lorsqu'une session ou une pause se termine.",
+  "notif_toggle_reminder_popup": "Fenêtre de rappel",
+  "notif_toggle_reminder_popup_desc": "Afficher une fenêtre de rappel centrée à l'écran lorsqu'une session ou une pause se termine.",
+  "reminder_break_title": "Concentration terminée — faites une pause",
+  "reminder_work_title": "Pause terminée — retour au travail",
+  "reminder_work_next_title": "Session de concentration terminée",
+  "reminder_btn_start_break": "Démarrer la pause",
+  "reminder_btn_start_focus": "Démarrer la concentration",
+  "reminder_btn_dismiss": "Fermer"
 }

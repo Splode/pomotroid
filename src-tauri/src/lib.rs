@@ -8,6 +8,7 @@ pub mod themes;
 pub mod timer;
 pub mod tray;
 pub mod websocket;
+pub mod window;
 
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ use commands::{
     audio_clear_custom, audio_get_custom_info, audio_set_custom,
     get_log_dir, open_log_dir,
     notification_show,
+    reminder_get_state,
     settings_get, settings_reset_defaults, settings_set,
     shortcuts_reload,
     sessions_clear,
@@ -93,6 +95,9 @@ pub fn run() {
             // --- Tray state (always created; icon populated only when min_to_tray is on) ---
             let tray_state = tray::TrayState::new();
             app.manage(Arc::clone(&tray_state));
+
+            // --- Reminder popup state ---
+            app.manage(window::ReminderState::new());
 
             // --- Load settings once (used by Timer, Audio, etc.) ---
             let initial_settings = {
@@ -335,7 +340,7 @@ pub fn run() {
                             let _ = win_for_close.hide();
                         } else {
                             // Main window is truly closing — close child windows if open.
-                            for label in ["settings", "stats"] {
+                            for label in ["settings", "stats", "reminder"] {
                                 if let Some(win) = app_for_close.get_webview_window(label) {
                                     let _ = win.close();
                                 }
@@ -394,6 +399,7 @@ pub fn run() {
             audio_get_custom_info,
             // Notifications
             notification_show,
+            reminder_get_state,
             // Diagnostics
             open_log_dir,
             get_log_dir,

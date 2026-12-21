@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "有効にすると、進捗アークがゼロに向かってカウントダウンします（塗りつぶしではなく）。",
   "tooltip_auto_start_work": "休憩終了後に次の作業ラウンドを自動的に開始する。",
   "tooltip_auto_start_break": "作業ラウンド終了後に休憩を自動的に開始する。",
-  "tooltip_websocket": "ストリームオーバーレイなどの外部統合用のローカルWebSocketサーバーを有効にします。デフォルトでは無効です。"
+  "tooltip_websocket": "ストリームオーバーレイなどの外部統合用のローカルWebSocketサーバーを有効にします。デフォルトでは無効です。",
+  "system_toggle_bring_to_front": "ラウンド終了時にウィンドウを前面表示",
+  "system_toggle_bring_to_front_desc": "集中または休憩が終了したときにタイマーウィンドウを復元して前面に表示します。",
+  "notif_toggle_reminder_popup": "リマインダーポップアップ",
+  "notif_toggle_reminder_popup_desc": "集中または休憩が終了したときに画面中央にリマインダーウィンドウを表示します。",
+  "reminder_break_title": "集中終了 — 少し休憩しましょう",
+  "reminder_work_title": "休憩終了 — 集中に戻りましょう",
+  "reminder_work_next_title": "集中ラウンド完了",
+  "reminder_btn_start_break": "休憩を開始",
+  "reminder_btn_start_focus": "集中を開始",
+  "reminder_btn_dismiss": "閉じる"
 }

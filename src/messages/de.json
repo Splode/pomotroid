@@ -149,5 +149,15 @@
   "tooltip_dial_countdown": "Wenn aktiviert, zählt der Fortschrittsbogen auf null herunter, anstatt sich zu füllen.",
   "tooltip_auto_start_work": "Die nächste Arbeitsrunde automatisch starten, wenn eine Pause endet.",
   "tooltip_auto_start_break": "Die Pause automatisch starten, wenn eine Arbeitsrunde endet.",
-  "tooltip_websocket": "Aktiviert einen lokalen WebSocket-Server für externe Integrationen wie Stream-Overlays. Standardmäßig deaktiviert."
+  "tooltip_websocket": "Aktiviert einen lokalen WebSocket-Server für externe Integrationen wie Stream-Overlays. Standardmäßig deaktiviert.",
+  "system_toggle_bring_to_front": "Bei Rundenende in den Vordergrund holen",
+  "system_toggle_bring_to_front_desc": "Das Timer-Fenster wiederherstellen und nach vorne holen, wenn eine Fokus- oder Pausenrunde endet.",
+  "notif_toggle_reminder_popup": "Erinnerungs-Popup",
+  "notif_toggle_reminder_popup_desc": "Ein zentriertes Erinnerungsfenster anzeigen, wenn eine Fokus- oder Pausenrunde endet.",
+  "reminder_break_title": "Fokus beendet — mach eine Pause",
+  "reminder_work_title": "Pause vorbei — zurück zum Fokus",
+  "reminder_work_next_title": "Fokusrunde abgeschlossen",
+  "reminder_btn_start_break": "Pause starten",
+  "reminder_btn_start_focus": "Fokus starten",
+  "reminder_btn_dismiss": "Schließen"
 }
