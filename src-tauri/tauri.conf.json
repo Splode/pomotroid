@@ -65,6 +65,7 @@
       }
     },
     "macOS": {
+      "signingIdentity": "-",
       "dmg": {
         "windowPosition": {
           "x": 400,
