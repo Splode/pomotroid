@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Bug Fixes
+
+- **Window freezes after being covered by another window on Linux** — under X11/XWayland (always the case for the AppImage), a maximized window could stop repainting for good once another window was placed on top of it, while the timer kept running in the background. GTK was waiting for a "frame drawn" reply that GNOME's compositor sometimes never sends. Pomotroid's windows no longer wait for that reply.
+
 ## [v1.7.1] - 2026-05-11
 
 ### Bug Fixes
