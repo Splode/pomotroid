@@ -3249,6 +3249,8 @@ version = "1.7.1"
 dependencies = [
  "axum",
  "futures-util",
+ "gdkx11",
+ "gtk",
  "log",
  "notify",
  "objc2",

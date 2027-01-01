@@ -1,6 +1,8 @@
 pub mod audio;
 pub mod commands;
 pub mod db;
+#[cfg(target_os = "linux")]
+mod frame_sync;
 pub mod notifications;
 pub mod settings;
 pub mod shortcuts;
@@ -35,7 +37,12 @@ use commands::{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(frame_sync::init());
+
+    builder
         .plugin(
             LogBuilder::new()
                 .targets([Target::new(TargetKind::LogDir { file_name: None })])
